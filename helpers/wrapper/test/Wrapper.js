@@ -1,6 +1,6 @@
 const Swap = artifacts.require('Swap')
 const Types = artifacts.require('Types')
-const Wrapper = artifacts.require('Wrapper')
+const WrapperSimple = artifacts.require('WrapperSimple')
 const WETH9 = artifacts.require('WETH9')
 const FungibleToken = artifacts.require('FungibleToken')
 
@@ -31,7 +31,7 @@ let tokenDAI
 let tokenWETH
 let snapshotId
 
-contract('Wrapper', async ([aliceAddress, bobAddress, carolAddress]) => {
+contract('WrapperSimple', async ([aliceAddress, bobAddress, carolAddress]) => {
   orders.setKnownAccounts([aliceAddress, bobAddress, carolAddress])
 
   before('Setup', async () => {
@@ -44,7 +44,7 @@ contract('Wrapper', async ([aliceAddress, bobAddress, carolAddress]) => {
 
     swapAddress = swapContract.address
     tokenWETH = await WETH9.new()
-    wrapperContract = await Wrapper.new(swapAddress, tokenWETH.address)
+    wrapperContract = await WrapperSimple.new(swapAddress, tokenWETH.address)
     wrapperAddress = wrapperContract.address
     tokenDAI = await FungibleToken.new()
     tokenAST = await FungibleToken.new()

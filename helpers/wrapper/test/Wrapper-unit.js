@@ -1,5 +1,5 @@
 const Swap = artifacts.require('Swap')
-const Wrapper = artifacts.require('Wrapper')
+const WrapperSimple = artifacts.require('Wrapper')
 const WETH9 = artifacts.require('WETH9')
 const FungibleToken = artifacts.require('FungibleToken')
 const MockContract = artifacts.require('MockContract')
@@ -8,7 +8,7 @@ const { equal, reverted, passes } = require('@airswap/test-utils').assert
 const { takeSnapshot, revertToSnapShot } = require('@airswap/test-utils').time
 const { EMPTY_ADDRESS } = require('@airswap/order-utils').constants
 
-contract('Wrapper Unit Tests', async accounts => {
+contract('WrapperSimple Unit Tests', async accounts => {
   const takerAmount = 2
   const mockToken = accounts[9]
   const mockTaker = accounts[8]
@@ -100,11 +100,11 @@ contract('Wrapper Unit Tests', async accounts => {
     await mockFT.givenMethodReturnBool(mock_transfer, true)
   }
 
-  before('deploy Wrapper', async () => {
+  before('deploy WrapperSimple', async () => {
     await setupMockWeth()
     await setupMockSwap()
     await setupMockFungibleToken()
-    wrapper = await Wrapper.new(mockSwap.address, mockWeth.address)
+    wrapper = await WrapperSimple.new(mockSwap.address, mockWeth.address)
   })
 
   describe('Test initial values', async () => {
