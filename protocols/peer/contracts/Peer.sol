@@ -70,18 +70,19 @@ contract Peer is IPeer, Ownable {
   ) public {
     swapContract = ISwap(_swapContract);
 
-    //owner defaults to msg.sender if _peerContractOwner is not provided
+    //owner defaults to msg.sender if not provided
     if (_peerContractOwner != address(0)){
       super.transferOwnership(_peerContractOwner);
     }
 
+    //trade wallet defaults to the owner if not provided
     if (_peerTradeWallet != address(0)) {
       _tradeWallet = _peerTradeWallet;
-    } else {
+    } defaults{
       _tradeWallet = owner();
     }
 
-    //owner, whether provided or not must always be added to the whitelist
+    //owner must always be added to the whitelist
     admins[owner()] = true;
   }
 
