@@ -9,13 +9,14 @@ import "openzeppelin-solidity/contracts/introspection/ERC165.sol";
 /**
  * @title ERC721 Non-Fungible Token Standard basic implementation
  * @dev see https://eips.ethereum.org/EIPS/eip-721
+*  @dev add custom event names to differentatiate between ERC721 and ERC20 transfers
  */
 contract AdaptedERC721 is ERC165 {
   using SafeMath for uint256;
   using Address for address;
   using Counters for Counters.Counter;
 
-  // NEW EVENTS
+  // NEW EVENTS NAMES to differentatiate between ERC721 and ERC20 transfers
   event NFTTransfer(address indexed from, address indexed to, uint256 indexed tokenId);
   event NFTApproval(address indexed owner, address indexed approved, uint256 indexed tokenId);
   event NFTApprovalForAll(address indexed owner, address indexed operator, bool approved);
