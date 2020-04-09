@@ -1,12 +1,11 @@
 import { log, store} from "@graphprotocol/graph-ts"
 import {
-  Contract,
   AddTokenToBlacklist,
   CreateIndex,
   RemoveTokenFromBlacklist,
   Stake,
   Unstake
-} from "../generated/Contract/Contract"
+} from "../generated/Indexer/Indexer"
 import { Token, Index, StakedAmount } from "../generated/schema"
 
 export function handleAddTokenToBlacklist(event: AddTokenToBlacklist): void {
@@ -50,9 +49,10 @@ export function handleCreateIndex(event: CreateIndex): void {
     senderToken.save()
   }
   
+  index.indexer = event.address
+  index.protocol = event.params.protocol
   index.signerToken = signerToken.id
   index.senderToken = senderToken.id
-  index.protocol = event.params.protocol
   index.save()
 }
 
