@@ -15,7 +15,7 @@
 */
 
 import { ethers } from 'ethers'
-import { chainIds, chainNames } from '@airswap/constants'
+import { chainIds, chainNames, MAX_APPROVAL_AMOUNT } from '@airswap/constants'
 
 import * as IERC20 from '@airswap/tokens/build/contracts/IERC20.json'
 const IERC20Interface = new ethers.utils.Interface(JSON.stringify(IERC20.abi))
@@ -42,5 +42,20 @@ export class ERC20 {
 
   public async balanceOf(address: string): Promise<ethers.BigNumber> {
     return await this.contract.balanceOf(address)
+  }
+
+  public async approve(
+    spender: string,
+    signer?: ethers.Signer
+  ): Promise<string> {
+    let contract = this.contract
+    if (!this.contract.signer) {
+      if (signer === undefined) {
+        throw new Error('Signer must be provided')
+      } else {
+        contract = contract.connect(signer)
+      }
+    }
+    return await contract.approve(spender, MAX_APPROVAL_AMOUNT)
   }
 }
