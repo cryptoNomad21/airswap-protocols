@@ -24,25 +24,6 @@ async function main() {
     address: lightContract.address,
     constructorArguments: [feeWallet, fee],
   })
-
-  // Wrapper Deploy
-  const wethAddress = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
-  const wrapperFactory = await ethers.getContractFactory('Wrapper')
-  const wrapperContract = await wrapperFactory.deploy(
-    lightContract.address,
-    wethAddress
-  )
-  await wrapperContract.deployed()
-  console.log(`Wrapper Address: ${wrapperContract.address}`)
-
-  console.log('Waiting to verify...')
-  await new Promise(r => setTimeout(r, 60000))
-
-  console.log('Verifying...')
-  await hre.run('verify:verify', {
-    address: wrapperContract.address,
-    constructorArguments: [lightContract.address, wethAddress],
-  })
 }
 
 main()
