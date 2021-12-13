@@ -1,36 +1,42 @@
 const { expect } = require('chai')
 const {
-  createLightOrder,
-  lightOrderToParams,
-  createLightSignature,
+  createOrder,
+  orderToParams,
+  createSignature,
 } = require('@airswap/utils')
 const { ethers, waffle } = require('hardhat')
 const { deployMockContract } = waffle
 
 const IERC20 = require('@openzeppelin/contracts/build/contracts/IERC20.json')
+const IERC721 = require('@openzeppelin/contracts/build/contracts/IERC721.json')
 const IWETH = require('../build/contracts/interfaces/IWETH.sol/IWETH.json')
-const ILight = require('@airswap/light/build/contracts/Light.sol/Light.json')
+const LIGHT = require('@airswap/swap/build/contracts/Swap.sol/Swap.json')
 
 describe('Wrapper Unit Tests', () => {
   let snapshotId
-  let light
+  let swap
   let wrapper
 
-  let weth
+  let wethToken
   let signerToken
   let senderToken
+  let stakingToken
 
   let deployer
   let sender
   let signer
+  let protocolFeeWallet
 
   const CHAIN_ID = 31337
-  const SIGNER_FEE = '30'
+  const PROTOCOL_FEE = '30'
+  const PROTOCOL_FEE_LIGHT = '7'
   const DEFAULT_AMOUNT = '10000'
+  const REBATE_SCALE = '10'
+  const REBATE_MAX = '100'
 
   async function createSignedOrder(params, signer) {
-    const unsignedOrder = createLightOrder({
-      signerFee: SIGNER_FEE,
+    const unsignedOrder = createOrder({
+      protocolFee: PROTOCOL_FEE,
       signerWallet: signer.address,
       signerToken: signerToken.address,
       signerAmount: DEFAULT_AMOUNT,
@@ -39,14 +45,9 @@ describe('Wrapper Unit Tests', () => {
       senderAmount: DEFAULT_AMOUNT,
       ...params,
     })
-    return lightOrderToParams({
+    return orderToParams({
       ...unsignedOrder,
-      ...(await createLightSignature(
-        unsignedOrder,
-        signer,
-        light.address,
-        CHAIN_ID
-      )),
+      ...(await createSignature(unsignedOrder, signer, swap.address, CHAIN_ID)),
     })
   }
 
@@ -59,31 +60,76 @@ describe('Wrapper Unit Tests', () => {
   })
 
   before('get signers and deploy', async () => {
-    ;[deployer, sender, signer] = await ethers.getSigners()
+    ;[deployer, sender, signer, protocolFeeWallet, newSwap] =
+      await ethers.getSigners()
 
     signerToken = await deployMockContract(deployer, IERC20.abi)
     senderToken = await deployMockContract(deployer, IERC20.abi)
-    await signerToken.mock.transferFrom.returns(true)
+    stakingToken = await deployMockContract(deployer, IERC20.abi)
+
+    await senderToken.mock.approve.returns(true)
+    await senderToken.mock.allowance.returns('0')
     await senderToken.mock.transferFrom.returns(true)
 
-    weth = await deployMockContract(deployer, IWETH.abi)
-    await weth.mock.deposit.returns()
-    await weth.mock.withdraw.returns()
-    await weth.mock.transferFrom.returns(true)
+    await signerToken.mock.transferFrom.returns(true)
+    await signerToken.mock.transfer.returns(true)
 
-    light = await deployMockContract(deployer, ILight.abi)
+    await stakingToken.mock.balanceOf.returns('0')
+
+    wethToken = await deployMockContract(deployer, IWETH.abi)
+    await wethToken.mock.approve.returns(true)
+    await wethToken.mock.deposit.returns()
+    await wethToken.mock.withdraw.returns()
+    await wethToken.mock.transferFrom.returns(true)
+
+    swap = await (
+      await ethers.getContractFactory(LIGHT.abi, LIGHT.bytecode)
+    ).deploy(
+      PROTOCOL_FEE,
+      PROTOCOL_FEE_LIGHT,
+      protocolFeeWallet.address,
+      REBATE_SCALE,
+      REBATE_MAX,
+      stakingToken.address
+    )
+    await swap.deployed()
 
     wrapper = await (
       await ethers.getContractFactory('Wrapper')
-    ).deploy(light.address, weth.address)
+    ).deploy(swap.address, wethToken.address)
     await wrapper.deployed()
   })
 
+  describe('Test swap config', async () => {
+    it('test changing swap contract by non-owner', async () => {
+      await expect(
+        wrapper.connect(sender).setSwapContract(swap.address)
+      ).to.be.revertedWith('owner')
+    })
+    it('test changing swap contract', async () => {
+      await wrapper.connect(deployer).setSwapContract(newSwap.address)
+
+      const storedSwapContract = await wrapper.swapContract()
+      expect(await storedSwapContract).to.equal(newSwap.address)
+    })
+  })
+
   describe('Test wraps', async () => {
+    it('test swap fails with value', async () => {
+      const order = await createSignedOrder(
+        {
+          senderWallet: wrapper.address,
+        },
+        signer
+      )
+      await expect(
+        wrapper.connect(sender).swap(...order, { value: DEFAULT_AMOUNT })
+      ).to.be.revertedWith('VALUE_MUST_BE_ZERO')
+    })
     it('test wrapped swap fails without value', async () => {
       const order = await createSignedOrder(
         {
-          senderToken: weth.address,
+          senderToken: wethToken.address,
         },
         signer
       )
@@ -91,40 +137,25 @@ describe('Wrapper Unit Tests', () => {
         'VALUE_MUST_BE_SENT'
       )
     })
-
-    it('test wrap (deposit)', async () => {
+    it('test swap', async () => {
       const order = await createSignedOrder(
         {
-          senderToken: weth.address,
           senderWallet: wrapper.address,
         },
         signer
       )
-      await weth.mock.transferFrom.returns(false)
-      await weth.mock.transferFrom
-        .withArgs(wrapper.address, signer.address, DEFAULT_AMOUNT)
-        .returns(true)
-
-      await light.mock.swapWithRecipient.returns()
-
-      await wrapper.connect(sender).swap(...order, { value: DEFAULT_AMOUNT })
+      await wrapper.connect(sender).swap(...order)
     })
-
-    it('test unwrap (withdraw)', async () => {
+    it('test wrapped swap', async () => {
       const order = await createSignedOrder(
         {
-          signerToken: weth.address,
+          senderToken: wethToken.address,
           senderWallet: wrapper.address,
         },
         signer
       )
-      await weth.mock.transferFrom.returns(true)
-      await senderToken.mock.transferFrom.returns(true)
-
-      await light.mock.swapWithRecipient.returns()
       await wrapper.connect(sender).swap(...order, { value: DEFAULT_AMOUNT })
     })
-
     it('Test fallback function revert', async () => {
       await expect(
         deployer.sendTransaction({
@@ -132,6 +163,69 @@ describe('Wrapper Unit Tests', () => {
           value: 1,
         })
       ).to.be.revertedWith('DO_NOT_SEND_ETHER')
+    })
+  })
+  describe('Test NFT wrapped swaps', async () => {
+    before(async () => {
+      signerNFT = await deployMockContract(deployer, IERC721.abi)
+      senderNFT = await deployMockContract(deployer, IERC721.abi)
+      await signerNFT.mock.transferFrom.returns()
+      await signerNFT.mock.setApprovalForAll.returns()
+      await senderNFT.mock.transferFrom.returns()
+      await senderNFT.mock.setApprovalForAll.returns()
+    })
+    it('test wrapped buyNFT', async () => {
+      const order = await createSignedOrder(
+        {
+          signerToken: signerNFT.address,
+          signerAmount: '123',
+          senderToken: wethToken.address,
+          senderWallet: wrapper.address,
+        },
+        signer
+      )
+      const totalValue = (
+        parseFloat(DEFAULT_AMOUNT) + parseFloat(PROTOCOL_FEE)
+      ).toString()
+      await wrapper.connect(sender).buyNFT(...order, { value: totalValue })
+    })
+    it('test wrapped buyNFT fails without value', async () => {
+      const order = await createSignedOrder(
+        {
+          signerToken: signerNFT.address,
+          signerAmount: '123',
+          senderToken: wethToken.address,
+          senderWallet: wrapper.address,
+        },
+        signer
+      )
+      await expect(wrapper.connect(sender).buyNFT(...order)).to.be.revertedWith(
+        'VALUE_MUST_BE_SENT'
+      )
+    })
+    it('test wrapped sellNFT', async () => {
+      const order = await createSignedOrder(
+        {
+          senderWallet: wrapper.address,
+          senderToken: senderNFT.address,
+          senderAmount: '123',
+        },
+        signer
+      )
+      await wrapper.connect(sender).sellNFT(...order)
+    })
+    it('test wrapped sellNFT fails with value', async () => {
+      const order = await createSignedOrder(
+        {
+          senderWallet: wrapper.address,
+          senderToken: senderNFT.address,
+          senderAmount: '123',
+        },
+        signer
+      )
+      await expect(
+        wrapper.connect(sender).sellNFT(...order, { value: DEFAULT_AMOUNT })
+      ).to.be.revertedWith('VALUE_MUST_BE_ZERO')
     })
   })
 })
