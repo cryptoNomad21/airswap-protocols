@@ -1,0 +1,19 @@
+name: Publish Beta
+on:
+  push:
+    branches:
+      - beta
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - uses: actions/setup-node@v2
+        with:
+          node-version: '14.x'
+          registry-url: 'https://registry.npmjs.org'
+      - run: yarn install
+      - run: lerna run compile --concurrency=1
+      - run: lerna publish from-package --yes --dist-tag beta
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
