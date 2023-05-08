@@ -10,8 +10,8 @@ async function main() {
 
   const chainId = await deployer.getChainId()
   const stakingToken = stakingTokenAddresses[chainId]
-  const obligationCost = 0
-  const tokenCost = 0
+  const obligationCost = 1000000000
+  const tokenCost = 1000000
 
   console.log(`Verifying on ${chainNames[chainId].toUpperCase()}`)
   await run('verify:verify', {
